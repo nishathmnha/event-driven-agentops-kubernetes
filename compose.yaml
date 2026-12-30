@@ -1,0 +1,37 @@
+x-app: &app
+  environment: &env
+    MQ_USER: lab
+    MQ_PASS: ${MQ_PASS:?Run python support/tools/init_env.py first}
+  depends_on:
+    rabbitmq:
+      condition: service_healthy
+
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: lab
+      RABBITMQ_DEFAULT_PASS: ${MQ_PASS:?Run python support/tools/init_env.py first}
+      RABBITMQ_DEFAULT_VHOST: agentops
+    ports: ["127.0.0.1:15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 6s
+      timeout: 6s
+      retries: 25
+  fastapi-ms:
+    <<: *app
+    image: fastapi-ms:local
+    build:
+      context: ./fastapi_ms
+    ports: ["127.0.0.1:8080:8000"]
+  agent-ms:
+    <<: *app
+    image: agent-ms:local
+    build:
+      context: ./agent_ms
+    environment:
+      <<: *env
+      MOCK_SECONDS: "30"
+      MOCK_FAILURE: "${MOCK_FAILURE:-none}"

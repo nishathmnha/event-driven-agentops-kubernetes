@@ -1,0 +1,10 @@
+{{- if .Values.monitoring }}
+{{- $prev := lookup "v1" "Secret" .Release.Namespace "grafana-admin" }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-admin
+type: Opaque
+data:
+  password: {{ if $prev }}{{ $prev.data.password | quote }}{{ else }}{{ randAlphaNum 32 | b64enc | quote }}{{ end }}
+{{- end }}

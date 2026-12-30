@@ -1,0 +1,38 @@
+{{- if .Values.scaling.enabled }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: blog-agent
+spec:
+  scaleTargetRef:
+    name: agent-ms
+  pollingInterval: 5
+  minReplicaCount: {{ .Values.scaling.min }}
+  maxReplicaCount: {{ .Values.scaling.max }}
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 60
+  triggers:
+    - type: rabbitmq
+      metadata:
+        protocol: http
+        vhostName: agentops
+        queueName: blog.jobs
+        mode: QueueLength
+        value: {{ .Values.scaling.target | quote }}
+        excludeUnacknowledged: "true"
+      authenticationRef:
+        name: broker-metrics
+---
+apiVersion: keda.sh/v1alpha1
+kind: TriggerAuthentication
+metadata:
+  name: broker-metrics
+spec:
+  secretTargetRef:
+    - parameter: host
+      name: mq-login
+      key: url
+{{- end }}

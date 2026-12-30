@@ -1,0 +1,4 @@
+apiVersion: v2
+name: agentops-queue
+version: 0.1.0
+description: Two application services with RabbitMQ

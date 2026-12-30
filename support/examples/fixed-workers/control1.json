@@ -1,0 +1,32 @@
+{
+  "run": "control1",
+  "submitted": 30,
+  "completed": 30,
+  "failed": 0,
+  "pending": 0,
+  "last_receipt": {
+    "job_id": "b5e7753017154349aec646aa0d204faf",
+    "run": "control1",
+    "submitted": 1798393240.7934513,
+    "started": 1798393385.8663657,
+    "finished": 1798393390.866518,
+    "worker": "w1",
+    "status": "completed",
+    "attempt": 1,
+    "redelivered": false
+  },
+  "batch_seconds": 150.252,
+  "p95_seconds": 145.11,
+  "slowest": {
+    "job_id": "b5e7753017154349aec646aa0d204faf",
+    "run": "control1",
+    "submitted": 1798393240.7934513,
+    "started": 1798393385.8663657,
+    "finished": 1798393390.866518,
+    "worker": "w1",
+    "status": "completed",
+    "attempt": 1,
+    "redelivered": false
+  },
+  "workers_used": 1
+}

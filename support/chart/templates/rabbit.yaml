@@ -1,0 +1,64 @@
+{{- $prev := lookup "v1" "Secret" .Release.Namespace "mq-login" }}
+{{- $pw := randAlphaNum 36 }}
+{{- if $prev }}{{ $pw = $prev.data.password | b64dec }}{{ end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mq-login
+type: Opaque
+stringData:
+  password: {{ $pw | quote }}
+  url: {{ printf "http://lab:%s@rabbitmq.%s.svc.cluster.local:15672/agentops" $pw .Release.Namespace | quote }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+spec:
+  selector:
+    app: rabbitmq
+  ports:
+    - name: amqp
+      port: 5672
+    - name: management
+      port: 15672
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rabbitmq
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: rabbitmq
+  template:
+    metadata:
+      labels:
+        app: rabbitmq
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      hostname: rabbitmq
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:4-management
+          env:
+            - name: RABBITMQ_DEFAULT_USER
+              value: lab
+            - name: RABBITMQ_DEFAULT_VHOST
+              value: agentops
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: mq-login
+                  key: password
+          ports:
+            - containerPort: 5672
+            - containerPort: 15672
+          readinessProbe:
+            tcpSocket:
+              port: 5672
+            periodSeconds: 5

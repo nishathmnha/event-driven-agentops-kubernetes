@@ -1,0 +1,109 @@
+{{- $units := list "fastapi-ms" "agent-ms" }}
+{{- if .Values.monitoring }}{{ $units = concat $units (list "prometheus" "grafana") }}{{ end }}
+{{- $ports := dict "fastapi-ms" 8000 "prometheus" 9090 "grafana" 3000 }}
+{{- $images := dict "fastapi-ms" .Values.apiImage "agent-ms" .Values.workerImage "prometheus" "prom/prometheus:v3.5.0" "grafana" "grafana/grafana:12.1.1" }}
+{{- range $unit := $units }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $unit }}
+spec:
+  {{- if not (and (eq $unit "agent-ms") $.Values.scaling.enabled) }}
+  replicas: 1
+  {{- end }}
+  selector:
+    matchLabels:
+      app: {{ $unit }}
+  template:
+    metadata:
+      labels:
+        app: {{ $unit }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 90
+      containers:
+        - name: {{ $unit }}
+          image: {{ index $images $unit | quote }}
+          imagePullPolicy: IfNotPresent
+          {{- if ne $unit "agent-ms" }}
+          ports:
+            - containerPort: {{ index $ports $unit }}
+          {{- end }}
+          {{- if or (eq $unit "fastapi-ms") (eq $unit "agent-ms") }}
+          env:
+            - name: MQ_USER
+              value: lab
+            - name: MQ_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: mq-login
+                  key: password
+          {{- if eq $unit "agent-ms" }}
+            - name: MOCK_SECONDS
+              value: {{ $.Values.mockSeconds | quote }}
+          readinessProbe:
+            exec:
+              command: ["test", "-f", "/tmp/connected"]
+            timeoutSeconds: 4
+            periodSeconds: 5
+          {{- else }}
+            - name: BENCHMARK_DETAILS
+              value: {{ ternary "1" "0" $.Values.benchmarkDetails | quote }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 5
+            timeoutSeconds: 4
+          {{- end }}
+          {{- else if eq $unit "prometheus" }}
+          args: ["--config.file=/etc/lab/prometheus.yml","--storage.tsdb.path=/prometheus","--storage.tsdb.retention.time=6h"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/lab
+          {{- else if eq $unit "grafana" }}
+          env:
+            - name: GF_AUTH_ANONYMOUS_ENABLED
+              value: "true"
+            - name: GF_AUTH_ANONYMOUS_ORG_ROLE
+              value: Viewer
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                  secretKeyRef:
+                    name: grafana-admin
+                    key: password
+            - name: GF_AUTH_DISABLE_LOGIN_FORM
+              value: "true"
+          volumeMounts:
+            - name: config
+              mountPath: /etc/grafana/provisioning/datasources/lab.yaml
+              subPath: source.yaml
+            - name: config
+              mountPath: /etc/grafana/provisioning/dashboards/lab.yaml
+              subPath: provider.yaml
+            - name: config
+              mountPath: /var/lib/grafana/lab/agentops.json
+              subPath: agentops.json
+          {{- end }}
+      {{- if or (eq $unit "grafana") (eq $unit "prometheus") }}
+      volumes:
+        - name: config
+          configMap:
+            name: monitoring
+      {{- end }}
+{{- if ne $unit "agent-ms" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $unit }}
+spec:
+  selector:
+    app: {{ $unit }}
+  ports:
+    - port: {{ index $ports $unit }}
+      targetPort: {{ index $ports $unit }}
+{{- end }}
+{{- end }}

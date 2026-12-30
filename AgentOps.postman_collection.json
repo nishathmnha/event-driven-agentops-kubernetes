@@ -1,0 +1,255 @@
+{
+  "info": {
+    "name": "AgentOps | Blog Jobs v2",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Start the updated local API, RabbitMQ and worker. Send 01 once, then 02 to check the saved job ID. Run the Blog jobs folder for automatic polling. The worker is simulated. No local authentication is needed."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080",
+      "type": "string"
+    },
+    {
+      "key": "jobId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Blog jobs",
+      "item": [
+        {
+          "name": "01 Submit a blog",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/blogs",
+            "description": "Send once per new job. Edit the topic and optional word_count (50–1000). The collection saves the returned job ID. The worker returns simulated text.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"Kubernetes\",\n  \"word_count\": 300\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset(\"jobId\");",
+                  "pm.variables.set(\"pollCount\", 0);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Accepted for background processing\", () => pm.response.to.have.status(202));",
+                  "if (pm.response.code === 202) {",
+                  "    const job = pm.response.json();",
+                  "    pm.test(\"ID and status URL identify the same job\", () => {",
+                  "        pm.expect(job.job_id).to.match(/^[0-9a-f]{32}$/);",
+                  "        pm.expect(job.status).to.eql(\"queued\");",
+                  "        pm.expect(job.status_url).to.eql(\"/jobs/\" + job.job_id);",
+                  "        pm.expect(pm.response.headers.get(\"Location\")).to.eql(job.status_url);",
+                  "    });",
+                  "    pm.collectionVariables.set(\"jobId\", job.job_id);",
+                  "} else {",
+                  "    pm.execution.setNextRequest(null);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "02 Get job status",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/jobs/{{jobId}}",
+            "description": "Send again to refresh the same job. In Collection Runner, this repeats every two seconds until completion or failure, for up to 35 checks. A failed job is reported as a failed test.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get(\"jobId\")) {",
+                  "    throw new Error(\"Send 01 Submit a blog first.\");",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Job found\", () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "    const job = pm.response.json();",
+                  "    pm.test(\"Status belongs to the submitted job\", () => {",
+                  "        pm.expect(job.job_id).to.eql(pm.collectionVariables.get(\"jobId\"));",
+                  "        pm.expect(job.status).to.be.oneOf([\"queued\",\"processing\",\"retrying\",\"completed\",\"failed\"]);",
+                  "    });",
+                  "    if (job.status === \"completed\") {",
+                  "        pm.test(\"Blog result returned\", () => {",
+                  "            pm.expect(job.result).to.be.a(\"string\").and.not.empty;",
+                  "            pm.expect(job.finished_at).to.be.a(\"string\");",
+                  "        });",
+                  "    } else if (job.status === \"failed\") {",
+                  "        pm.test(\"Job completed successfully\", () => pm.expect.fail(job.error || \"Job failed\"));",
+                  "    } else {",
+                  "        const count = Number(pm.variables.get(\"pollCount\") || 0) + 1;",
+                  "        pm.variables.set(\"pollCount\", count);",
+                  "        if (count >= 35) {",
+                  "            pm.test(\"Job completed within the polling limit\", () => pm.expect.fail(\"Still \" + job.status));",
+                  "        } else {",
+                  "            pm.execution.setNextRequest(pm.info.requestName);",
+                  "            setTimeout(function () {}, 2000);",
+                  "        }",
+                  "    }",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Operations",
+      "item": [
+        {
+          "name": "03 Check queue health",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health",
+            "description": "Check ready, retry and dead queue depths. The workers field counts connected job consumers. Start Agent MS if it is zero.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Broker is reachable\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Queue and consumer counts are present\", () => {",
+                  "    const h = pm.response.json();",
+                  "    [\"ready\",\"retry\",\"dead\",\"workers\"].forEach(k => pm.expect(h[k]).to.be.a(\"number\").and.at.least(0));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "04 Inspect Prometheus metrics",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/metrics",
+            "description": "Plain text metrics for the local lab.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Metrics available\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Worker and completion metrics present\", () => {",
+                  "    pm.expect(pm.response.text()).to.include(\"blog_workers \");",
+                  "    pm.expect(pm.response.text()).to.include(\"blog_completed_total \");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Validation checks",
+      "item": [
+        {
+          "name": "05 Reject a short word count",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/blogs",
+            "description": "Negative test. Expect 422 because the minimum is 50 words. This does not replace the saved job ID.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"topic\": \"Kubernetes\",\n  \"word_count\": 49\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Invalid word count is rejected\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "06 Look up an unknown job",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/jobs/unknown-job",
+            "description": "Negative test. Expect 404 for an unknown ID.",
+            "header": []
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Unknown job returns 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "title": "AgentOps Queue",
+  "uid": "agentops",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "RabbitMQ queue depths",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "prom",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "expr": "blog_queue_depth",
+          "legendFormat": "Waiting",
+          "refId": "A"
+        },
+        {
+          "expr": "blog_retry_depth",
+          "legendFormat": "Retry",
+          "refId": "B"
+        },
+        {
+          "expr": "blog_dead_depth",
+          "legendFormat": "Dead letters",
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 12
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "Connected Agent MS instances",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "prom",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "expr": "blog_workers",
+          "legendFormat": "Workers",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 12
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "Job receipts since API startup",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "prom",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "expr": "blog_completed_total",
+          "legendFormat": "Completed",
+          "refId": "A"
+        },
+        {
+          "expr": "blog_failed_total",
+          "legendFormat": "Failed",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 12
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "Last completed job, including queue time",
+      "type": "timeseries",
+      "datasource": {
+        "uid": "prom",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "expr": "blog_last_duration_seconds",
+          "legendFormat": "Seconds",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "unit": "s",
+          "custom": {
+            "fillOpacity": 12
+          }
+        },
+        "overrides": []
+      }
+    }
+  ]
+}
